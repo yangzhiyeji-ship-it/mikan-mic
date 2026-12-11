@@ -21,10 +21,6 @@
   #main{margin-top:14px;min-height:120px;font-size:26px;font-weight:700;color:#fff;background:#e8590c}
   #main.idle{background:#2f9e44}
   #sub{margin-top:10px;min-height:52px;font-size:18px;background:#eee;color:#444}
-  #tidy{display:none;flex:1;overflow:auto}
-  #tidy .lbl{font-size:16px;font-weight:700;color:#1c5fa8;margin:2px 0 6px}
-  #tidy .box{font-size:22px;line-height:1.7;background:#eef6ff;border:2px solid #b9d6f5;border-radius:14px;padding:14px;white-space:pre-wrap}
-  #tidy .raw{font-size:15px;color:#666;margin-top:10px;white-space:pre-wrap}
   .dot{display:inline-block;width:14px;height:14px;border-radius:50%;background:#e03131;margin-right:8px;animation:b 1s infinite}
   @keyframes b{50%{opacity:.2}}
 </style>
@@ -33,7 +29,6 @@
 <div class="wrap">
   <div id="state">準備しています…</div>
   <div id="text"></div>
-  <div id="tidy"><div class="lbl">✨ 読みやすく整えました</div><div class="box" id="tbox"></div><div class="raw" id="traw"></div></div>
   <button id="main" onclick="mainBtn()">■ 話し終わったら、ここを押す</button>
   <button id="sub" onclick="quit()">やめる（入れずにもどる）</button>
 </div>
@@ -43,7 +38,6 @@ var rec = null, on = false, want = false, fin = '', mid = '', sent = false;
 var $ = function (id) { return document.getElementById(id); };
 var Q = {}; location.hash.slice(1).split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) Q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
 var CODE = /^[A-Za-z0-9]{16,40}$/.test(Q.c || '') ? Q.c : '';
-var TIDY = Q.t === '1', FIELD = (Q.f || '').slice(0, 30), KIND = (Q.k || '').slice(0, 10), tidied = '';
 var POST = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(Q.p || '') ? Q.p : '';
 
 function show() {
@@ -95,47 +89,19 @@ function start() {
 var tried = false; // 自分でボタンを押したか（iPhone は、押さないとマイクを始めない）
 function mainBtn() {
   tried = true;
-  if (stage === 'check') return send();
-  if (on || want) { want = false; try { rec.stop(); } catch (e) {} setTimeout(finish, 400); return; }
+  if (on || want) { want = false; try { rec.stop(); } catch (e) {} setTimeout(send, 400); return; }
   start();
 }
-var stage = '';
-// 話し終わり：整えられるなら、その場で整えて見せる。できなければ、そのまま入れる
-function finish() {
-  var text = (fin + mid).trim();
-  if (!text) { state('声が字になりませんでした。もう一度押して話してください。', true); return; }
-  if (!(TIDY && POST && CODE)) return send();
-  stage = 'tidying';
-  state('✨ 読みやすく整えています…', true);
-  $('main').style.display = 'none';
-  var gaveUp = false, t = setTimeout(function () { gaveUp = true; send(); }, 15000);
-  fetch(POST, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ type: 'micTidy', code: CODE, text: text, field: FIELD, kind: KIND }) })
-    .then(function (r) { return r.json(); })
-    .then(function (j) {
-      if (gaveUp) return; clearTimeout(t);
-      tidied = String((j && j.tidied) || '').trim();
-      if (!tidied) return send();
-      stage = 'check';
-      $('text').style.display = 'none'; $('tidy').style.display = 'block';
-      $('tbox').textContent = tidied; $('traw').textContent = '話したまま：' + text;
-      state('この文で残します', true);
-      $('main').style.display = ''; $('main').className = 'idle'; $('main').textContent = '✔ これでメモに入れる';
-      $('sub').textContent = 'もう一度話す';
-      $('sub').onclick = function () { stage = ''; tidied = ''; fin = ''; mid = ''; show(); $('tidy').style.display = 'none'; $('text').style.display = ''; $('sub').textContent = 'やめる（入れずにもどる）'; $('sub').onclick = quit; start(); };
-    })
-    .catch(function () { if (!gaveUp) { clearTimeout(t); send(); } });
-}
-
 // 字を、開いた画面へ返して、もとの画面へもどる
 function send() {
   var text = (fin + mid).trim();
   if (!text) { state('声が字になりませんでした。もう一度押して話してください。', true); return; }
-  sent = true; stage = 'sent';
+  sent = true;
   if (POST && CODE) {
-    try { fetch(POST, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ type: 'mic', code: CODE, text: text, tidied: tidied }), keepalive: true }); } catch (e) {}
+    try { fetch(POST, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ type: 'mic', code: CODE, text: text }), keepalive: true }); } catch (e) {}
   }
   if (window.opener || (POST && CODE)) {
-    try { window.opener && window.opener.postMessage({ type: 'mikan-mic', code: CODE, text: text, tidied: tidied }, '*'); } catch (e) {}
+    try { window.opener && window.opener.postMessage({ type: 'mikan-mic', code: CODE, text: text }, '*'); } catch (e) {}
     state('メモに入れました。もとの画面にもどります…', true);
     $('main').style.display = 'none'; $('sub').style.display = 'none';
     setTimeout(goBack, 1200); // 預けるのを待ってから、もどる
