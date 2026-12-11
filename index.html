@@ -36,6 +36,9 @@
 var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 var rec = null, on = false, want = false, fin = '', mid = '', sent = false;
 var $ = function (id) { return document.getElementById(id); };
+var Q = {}; location.hash.slice(1).split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) Q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+var CODE = /^[A-Za-z0-9]{16,40}$/.test(Q.c || '') ? Q.c : '';
+var POST = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(Q.p || '') ? Q.p : '';
 
 function show() {
   $('text').innerHTML = esc(fin) + (mid ? '<span class="mid">' + esc(mid) + '</span>' : '');
@@ -65,7 +68,7 @@ function start() {
     rec.onerror = function (ev) {
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
         want = false;
-        state('マイクを使ってよいか聞かれたら「許可」を押してください。<br>そのあと、下の緑のボタンを押します。', true);
+        state(tried ? 'マイクを使ってよいか聞かれたら「許可」を押してください。<br>そのあと、下の緑のボタンを押します。' : '下の緑のボタンを押すと、マイクになります。', true);
       } else if (ev.error === 'no-speech') {
         // 黙っていただけ。続けて聞く（onend で始め直す）
       } else if (ev.error === 'network') {
@@ -83,7 +86,9 @@ function start() {
   }
 }
 
+var tried = false; // 自分でボタンを押したか（iPhone は、押さないとマイクを始めない）
 function mainBtn() {
+  tried = true;
   if (on || want) { want = false; try { rec.stop(); } catch (e) {} setTimeout(done, 400); return; }
   start();
 }
@@ -93,12 +98,15 @@ function done() {
   var text = (fin + mid).trim();
   if (!text) { state('声が字になりませんでした。もう一度押して話してください。', true); return; }
   sent = true;
-  if (window.opener) {
-    try { window.opener.postMessage({ type: 'mikan-mic', text: text }, '*'); } catch (e) {}
+  if (POST && CODE) {
+    try { fetch(POST, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ type: 'mic', code: CODE, text: text }), keepalive: true }); } catch (e) {}
+  }
+  if (window.opener || (POST && CODE)) {
+    try { window.opener && window.opener.postMessage({ type: 'mikan-mic', code: CODE, text: text }, '*'); } catch (e) {}
     state('メモに入れました。もとの画面にもどります。', true);
     $('main').style.display = 'none'; $('sub').style.display = 'none';
-    setTimeout(function () { window.close(); }, 300);
-    setTimeout(function () { state('メモに入れました。この画面は閉じてください（もとの画面にもどります）。', true); }, 1500);
+    setTimeout(function () { window.close(); }, 1200); // 預けるのを待ってから閉じる
+    setTimeout(function () { state('メモに入れました。<br>この画面を閉じて、もとの画面（みかん作業日程）にもどってください。', true); }, 2000);
   } else {
     state('もとの画面が見つかりません。下の字を長押ししてコピーし、メモに貼ってください。', true);
     $('main').style.display = 'none';
