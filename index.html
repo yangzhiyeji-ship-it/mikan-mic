@@ -68,7 +68,10 @@ function start() {
     rec.onerror = function (ev) {
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
         want = false;
-        state(tried ? 'マイクを使ってよいか聞かれたら「許可」を押してください。<br>そのあと、下の緑のボタンを押します。' : '下の緑のボタンを押すと、マイクになります。', true);
+        state(!tried ? '下の緑のボタンを押すと、マイクになります。'
+          : /Android/.test(navigator.userAgent) // Android の Chrome は、何度か閉じると聞かずに止める
+            ? 'マイクが止まっています。<br>上の字（アドレス）の左の印を押し、「権限」の「マイク」をオンにしてください。<br>そのあと、下の緑のボタンを押します。'
+            : 'マイクを使ってよいか聞かれたら「許可」を押してください。<br>そのあと、下の緑のボタンを押します。', true);
       } else if (ev.error === 'no-speech') {
         // 黙っていただけ。続けて聞く（onend で始め直す）
       } else if (ev.error === 'network') {
